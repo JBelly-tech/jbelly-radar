@@ -8,8 +8,8 @@
 # run that was pushed. It reads 54 servers that belong to other people: once a
 # week is enough to notice a source that has gone quiet.
 #
-# It commits on the current branch and never pushes. Set GITHUB_TOKEN first for
-# GitHub's higher rate limit.
+# It commits on the current branch and never pushes; an agent runs it on a branch,
+# never on main. Set GITHUB_TOKEN first for GitHub's higher rate limit.
 
 [CmdletBinding()]
 param()
@@ -36,7 +36,7 @@ function Read-Committed([string]$Path) {
 }
 
 function Get-IndexCount([string]$Json) { return [int](ConvertFrom-Json $Json).counts.items }
-function Get-LedgerCount([string]$Json) { return @((ConvertFrom-Json $Json).PSObject.Properties).Count }
+function Get-LedgerKeys([string]$Json) { return @((ConvertFrom-Json $Json).PSObject.Properties | ForEach-Object { $_.Name }) }
 # builtAt moves on every run, so on its own it is not a change.
 function Remove-BuildDate([string]$Json) { return ($Json -replace '"builtAt":"[^"]*"', '').Trim() }
 
@@ -53,7 +53,7 @@ function Invoke-Script([string]$Name) {
 
 $oldIndex = Read-Committed $indexPath
 $oldItems = Get-IndexCount $oldIndex
-$oldRows = Get-LedgerCount (Read-Committed $ledgerPath)
+$oldRows = Get-LedgerKeys (Read-Committed $ledgerPath)
 
 Invoke-Script 'sync.ps1'
 $d = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'data/trends.json') | ConvertFrom-Json
@@ -67,14 +67,17 @@ if ($bad.Count -eq @($d.sources).Count) { Stop-Run 'no source answered' }
 Invoke-Script 'build-index.ps1'
 
 # A thin sync must not overwrite a good index with a worse one. The radar keeps
-# every row it has ever seen, so both files only grow; one that shrank means the
-# sync failed, not that the world did.
+# every row it has ever seen, so the index never shrinks and no row of the ledger
+# goes away; either one means the sync failed, not that the world did. Rows are
+# looked for by key: a count can hold while new rows hide lost ones.
 $newIndex = Read-Now $indexPath
 $items = Get-IndexCount $newIndex
-$rows = Get-LedgerCount (Read-Now $ledgerPath)
-Write-Host ("index: {0} -> {1} items; ledger: {2} -> {3} rows" -f $oldItems, $items, $oldRows, $rows)
+$rows = Get-LedgerKeys (Read-Now $ledgerPath)
+$kept = New-Object 'System.Collections.Generic.HashSet[string]' (, [string[]]$rows)
+$lost = @($oldRows | Where-Object { -not $kept.Contains($_) }).Count
+Write-Host ("index: {0} -> {1} items; ledger: {2} -> {3} rows" -f $oldItems, $items, $oldRows.Count, $rows.Count)
 if ($items -lt $oldItems) { Stop-Run "the index shrank from $oldItems to $items" }
-if ($rows -lt $oldRows) { Stop-Run "the ledger shrank from $oldRows to $rows" }
+if ($lost) { Stop-Run "the ledger lost $lost row(s) it had" }
 
 git -C $root diff --quiet HEAD -- $ledgerPath
 if ($LASTEXITCODE -eq 0 -and (Remove-BuildDate $newIndex) -eq (Remove-BuildDate $oldIndex)) {
