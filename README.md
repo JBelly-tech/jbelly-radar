@@ -1,9 +1,9 @@
 # JBelly Radar
 
-[![ci](https://github.com/JBelly-tech/jbelly-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/JBelly-tech/jbelly-radar/actions/workflows/ci.yml) · **v0.4.0-beta** · MIT + CC BY 4.0 · PowerShell 7 or Windows PowerShell 5.1 · no dependencies, no build step, no API key, **no model call**
+**v0.4.0-beta** · MIT + CC BY 4.0 · PowerShell 7 or Windows PowerShell 5.1 · no dependencies, no build step, no API key, **no model call**
 
 > **Beta.** It works and it is tested — 303 static checks, 333 browser
-> assertions, CI on Linux and Windows — but it has been used in earnest by one
+> assertions, run on Linux and Windows — but it has been used in earnest by one
 > person on one operating system. The macOS paths are the least exercised, and
 > the plan matcher is the newest part and the only one that makes a judgement
 > rather than a measurement. Treat its verdicts as a shortlist, not an answer.
@@ -54,7 +54,8 @@ $ node skills/ai-tool-lookup/scripts/lookup.mjs "stripe billing" --kind mcp
 ```
 
 It fetches one public JSON file, matches locally, and returns a short answer.
-No model call, no account, no key. The record behind it is refreshed weekly.
+No model call, no account, no key. The record behind it is refreshed by
+hand, about once a week.
 
 ---
 
@@ -154,13 +155,14 @@ with a disclosure attached, not a default.
 build step, no key. It targets **PowerShell 7**, and still runs on **Windows
 PowerShell 5.1**, which ships with Windows and needs no install.
 
-**Where it is checked.** On every push, CI runs the 303 static checks on Linux
-and on Windows, and the 333 browser assertions on Linux. A live sync of all 54
-sources runs daily rather than per push, because it reads other people's servers
-and a typo fix is no reason to make them answer; it reports and does not gate,
-since a third party going down is not this project breaking. macOS runs the
-static suite on request before a release, because that runner bills at ten times
-the rate.
+**Where it is checked.** On the machine of whoever changes it, before a push:
+`tests/all.ps1` runs the 303 static checks, PSScriptAnalyzer, the 333 browser
+assertions and the staging of the demo site, and says SKIP for one it cannot
+run. There is no CI service since 2026-12-21; until then every push was also
+proven on hosted Linux and Windows. A live sync of all 54 sources is
+`scripts/refresh-record.ps1`, run by hand about once a week, because it reads
+other people's servers; it reports and does not gate, since a third party going
+down is not this project breaking.
 
 The remaining gap is the macOS-specific code paths: the browser opener (`open`)
 and the harness's search of `/Applications`. Those are written, and the engine
@@ -319,12 +321,10 @@ owner, so a hosting platform is never mistaken for the author.
   editorial judgement about signal, not a measurement of any company or person.
   Disagreements are a one-line pull request; anyone listed who would rather not
   be can open an issue and be removed.
-- **macOS is less proven than Linux.** CI runs the static suite and the
-  browser harnesses on Linux and the static suite on Windows, on every push, and
-  a full 54-source live sync daily. macOS runs the static suite on request
-  rather than on every push, because a macOS runner is billed at ten times the
-  rate and the same pwsh on the same .NET has already passed on Linux. So Linux
-  and Windows are checked continuously, and macOS before a release.
+- **Linux and macOS are less proven than Windows.** `tests/all.ps1` proves the
+  machine it runs on, and the maintainer's runs Windows. Hosted Linux runs
+  covered every push until 2026-12-21, and macOS ran the static suite before a
+  release. The same pwsh on the same .NET is strong evidence, not proof.
 
 ---
 

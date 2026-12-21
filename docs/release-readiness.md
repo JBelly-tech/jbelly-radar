@@ -402,7 +402,9 @@ tree:
 
 What still needs to be true before the README's claim is worth anything:
 
-- **CI runs on one platform.** `.github/workflows/ci.yml` is `windows-latest`
+- **CI runs on one platform.** (Closed 2026-12-21: there is no CI service any more,
+  `tests/all.ps1` runs the checks locally. The note as it stood:)
+  `.github/workflows/ci.yml` is `windows-latest`
   only and invokes `powershell` (5.1) explicitly. Until the suite and the
   harness run on `ubuntu-latest` and `macos-latest`, cross-platform is a claim,
   not a property — and it is the cheapest possible verification, because the
