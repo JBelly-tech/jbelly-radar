@@ -16,9 +16,34 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$index = Join-Path $root 'data/index.json'
+$indexPath = 'data/index.json'
+$ledgerPath = 'data/ledger.json'
 
-function Get-ItemCount { return (Get-Content -Raw -Encoding UTF8 $index | ConvertFrom-Json).counts.items }
+function Read-Now([string]$Path) { return [System.IO.File]::ReadAllText((Join-Path $root $Path), [System.Text.Encoding]::UTF8) }
+
+# What this run is judged against is the COMMITTED record, never the working
+# files: a run that failed leaves a thinner record there, and a second run would
+# otherwise take that for the starting point and commit the loss.
+function Read-Committed([string]$Path) {
+    $encoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+        $text = (git -C $root show "HEAD:$Path") -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw "git cannot read $Path at HEAD" }
+        return $text
+    }
+    finally { [Console]::OutputEncoding = $encoding }
+}
+
+function Get-IndexCount([string]$Json) { return [int](ConvertFrom-Json $Json).counts.items }
+function Get-LedgerCount([string]$Json) { return @((ConvertFrom-Json $Json).PSObject.Properties).Count }
+# builtAt moves on every run, so on its own it is not a change.
+function Remove-BuildDate([string]$Json) { return ($Json -replace '"builtAt":"[^"]*"', '').Trim() }
+
+function Stop-Run([string]$Why) {
+    Write-Host "$Why; nothing is committed. Put the record back with: git checkout -- $indexPath $ledgerPath"
+    exit 1
+}
 
 # sync.ps1 and build-index.ps1 end with exit, so each runs in a process of its own.
 function Invoke-Script([string]$Name) {
@@ -26,29 +51,38 @@ function Invoke-Script([string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw "$Name exited with $LASTEXITCODE; nothing is committed" }
 }
 
-$before = Get-ItemCount
+$oldIndex = Read-Committed $indexPath
+$oldItems = Get-IndexCount $oldIndex
+$oldRows = Get-LedgerCount (Read-Committed $ledgerPath)
 
 Invoke-Script 'sync.ps1'
 $d = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'data/trends.json') | ConvertFrom-Json
 $d.sources | Select-Object id, status, count, kept, fetched, ms | Format-Table -AutoSize | Out-String | Write-Host
 $bad = @($d.sources | Where-Object { $_.status -ne 'ok' })
 Write-Host ("{0} items, {1} source(s) not ok" -f $d.counts.total, $bad.Count)
+# sync.ps1 ends well even when nothing answered: one dead feed must not cost the
+# run. All of them dead is no refresh, and must not get today's date.
+if ($bad.Count -eq @($d.sources).Count) { Stop-Run 'no source answered' }
 
 Invoke-Script 'build-index.ps1'
 
 # A thin sync must not overwrite a good index with a worse one. The radar keeps
-# every row it has ever seen, so the catalogue only grows; an index that shrank
-# means the sync failed, not that the world did.
-$after = Get-ItemCount
-Write-Host ("index: {0} -> {1} items" -f $before, $after)
-if ($after -lt $before) {
-    Write-Host "the index shrank from $before to $after; nothing is committed. Put it back with: git checkout -- data/index.json data/ledger.json"
-    exit 1
-}
+# every row it has ever seen, so both files only grow; one that shrank means the
+# sync failed, not that the world did.
+$newIndex = Read-Now $indexPath
+$items = Get-IndexCount $newIndex
+$rows = Get-LedgerCount (Read-Now $ledgerPath)
+Write-Host ("index: {0} -> {1} items; ledger: {2} -> {3} rows" -f $oldItems, $items, $oldRows, $rows)
+if ($items -lt $oldItems) { Stop-Run "the index shrank from $oldItems to $items" }
+if ($rows -lt $oldRows) { Stop-Run "the ledger shrank from $oldRows to $rows" }
 
-git -C $root diff --quiet HEAD -- data/index.json data/ledger.json
-if ($LASTEXITCODE -eq 0) { Write-Host 'nothing changed'; exit 0 }
-git -C $root commit --quiet -m "Refresh the published record ($after items)" -m "data/index.json is what the agent skill fetches." -- data/index.json data/ledger.json
+git -C $root diff --quiet HEAD -- $ledgerPath
+if ($LASTEXITCODE -eq 0 -and (Remove-BuildDate $newIndex) -eq (Remove-BuildDate $oldIndex)) {
+    git -C $root checkout --quiet -- $indexPath
+    Write-Host 'nothing changed'
+    exit 0
+}
+git -C $root commit --quiet -m "Refresh the published record ($items items)" -m "data/index.json is what the agent skill fetches." -- $indexPath $ledgerPath
 if ($LASTEXITCODE -ne 0) { Write-Host 'the commit failed'; exit 1 }
 Write-Host 'committed. Publish it with: git push'
 exit 0

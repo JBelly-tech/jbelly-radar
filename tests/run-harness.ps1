@@ -80,7 +80,7 @@ catch { Write-Output "FAIL radar.ps1 is not serving on port $Port - start it wit
 
 $files = @(Get-ChildItem -Path $harnessDir -Filter *.html -File | Sort-Object Name)
 if ($Only) { $files = @($files | Where-Object { $_.BaseName -like $Only }) }
-if ($files.Count -eq 0) { Write-Output 'no harness files'; exit 0 }
+if ($files.Count -eq 0) { Write-Output 'FAIL no harness files'; exit 1 }
 
 # The `live` harness asserts that a real fetch of data/trends.json delivers
 # items. That file is generated and git-ignored, so on a fresh clone -- and on

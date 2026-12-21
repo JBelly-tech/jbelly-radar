@@ -19,6 +19,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $results = New-Object System.Collections.Generic.List[object]
 $thisShell = (Get-Process -Id $PID).Path
 
+# The table proves what is in this folder. Say which commit that is, and what is
+# in the folder and not in it.
+$uncommitted = @(git -C $root status --porcelain).Count
+Write-Host ('checking {0}, {1} uncommitted file(s)' -f (git -C $root rev-parse --short HEAD), $uncommitted)
+
 function Add-Result([string]$Name, [string]$Verdict) {
     $results.Add([pscustomobject]@{ Name = $Name; Verdict = $Verdict })
 }
@@ -58,6 +63,13 @@ else { Add-Result 'PSScriptAnalyzer (Install-Module PSScriptAnalyzer -Scope Curr
 # -- the browser harnesses, against a radar of this checkout ------------------
 Write-Host '--- browser harness'
 $passed = $false
+function Test-Serving {
+    try { Invoke-WebRequest "http://localhost:$Port/api/status" -UseBasicParsing -TimeoutSec 2 | Out-Null; return $true } catch { return $false }
+}
+# A radar of another folder on this port would answer for this one.
+$taken = Test-Serving
+if ($taken) { Write-Host "something already answers on port $Port; stop it or pass -Port" }
+else {
 $server = Start-Process $thisShell -PassThru -WorkingDirectory $root -ArgumentList @(
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f (Join-Path $root 'radar.ps1')),
     '-NoSync', '-NoOpen', '-Port', $Port)
@@ -65,13 +77,14 @@ try {
     $up = $false
     foreach ($i in 1..30) {
         if ($server.HasExited) { break }
-        try { Invoke-WebRequest "http://localhost:$Port/api/status" -UseBasicParsing -TimeoutSec 2 | Out-Null; $up = $true; break }
-        catch { Start-Sleep -Milliseconds 700 }
+        if (Test-Serving) { $up = $true; break }
+        Start-Sleep -Milliseconds 700
     }
-    if ($up) { $passed = (Invoke-Script $thisShell @((Join-Path $root 'tests/run-harness.ps1'), '-Port', "$Port")) -eq 0 }
+    if ($up -and -not $server.HasExited) { $passed = (Invoke-Script $thisShell @((Join-Path $root 'tests/run-harness.ps1'), '-Port', "$Port")) -eq 0 }
     else { Write-Host "radar.ps1 never started serving on port $Port" }
 }
 finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+}
 Add-Result 'browser harness' (Get-Verdict $passed)
 
 # -- the published demo still stages from the committed sample ----------------
@@ -96,6 +109,7 @@ finally { if (Test-Path $site) { Remove-Item -Recurse -Force $site } }
 
 Write-Host ''
 foreach ($r in $results) { Write-Host ('{0}  {1}' -f $r.Verdict, $r.Name) }
+if ($uncommitted) { Write-Host "note: $uncommitted file(s) here are not in the commit" }
 $verdicts = @($results | ForEach-Object { $_.Verdict })
 if ($verdicts -contains 'FAIL') { exit 1 }
 if ($verdicts -contains 'SKIP') { exit 2 }
