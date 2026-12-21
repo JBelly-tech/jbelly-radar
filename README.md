@@ -3,7 +3,7 @@
 **v0.4.0-beta** · MIT + CC BY 4.0 · PowerShell 7 or Windows PowerShell 5.1 · no dependencies, no build step, no API key, **no model call**
 
 > **Beta.** It works and it is tested — 303 static checks, 333 browser
-> assertions, run on Linux and Windows — but it has been used in earnest by one
+> assertions, run locally before every push — but it has been used in earnest by one
 > person on one operating system. The macOS paths are the least exercised, and
 > the plan matcher is the newest part and the only one that makes a judgement
 > rather than a measurement. Treat its verdicts as a shortlist, not an answer.
