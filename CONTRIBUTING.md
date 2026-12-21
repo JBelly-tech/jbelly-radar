@@ -6,12 +6,13 @@ notes keep it that way.
 ## Before you open a pull request
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tests\check.ps1
+powershell -ExecutionPolicy Bypass -File tests\all.ps1
 ```
 
-It must print `OK - n checks passed`. For a change under `app/js/`, also start
-`.\radar.ps1 -NoOpen -NoSync` and run `powershell -File tests\run-harness.ps1`.
-CI runs both, plus PSScriptAnalyzer at severity *Error*, on Windows.
+It runs the static suite, PSScriptAnalyzer at severity *Error*, the browser
+harnesses and the staging of the demo site, and ends with a table: put it in the
+pull request. No CI service runs here, so nothing else will. While you work,
+`tests\check.ps1` alone is the fast one; it must print `OK - n checks passed`.
 
 ## Adding a source
 

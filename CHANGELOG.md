@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **No CI service.** Both GitHub Actions workflows are gone. `tests/all.ps1`
+  runs every check on your own machine, and `scripts/refresh-record.ps1` is the
+  weekly sync, run by hand: it commits the refreshed record and leaves the push
+  to you. The demo site stays at its last published version.
+
 ## [0.4.0-beta] — 2026-09-24
 
 **First public release, and it is a beta.** Everything here works and is
